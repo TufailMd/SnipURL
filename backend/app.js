@@ -10,6 +10,7 @@ import userRouter from "./src/routes/user.route.js";
 
 import { redirectFromShortUrl } from "./src/controller/short_url.controller.js";
 import errorHandler from "./src/utils/error.middleware.js";
+import startAnalyticsJob from "./src/jobs/analytics.job.js";
 
 dotenv.config();
 
@@ -45,6 +46,7 @@ const startServer = async () => {
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
+      startAnalyticsJob();
     });
   } catch (error) {
     console.error("Server startup failed:", error);

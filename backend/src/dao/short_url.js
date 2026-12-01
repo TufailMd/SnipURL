@@ -39,49 +39,54 @@ export const saveShortUrl = async (shortUrl, longUrl, userId) => {
 
 export const getShortUrl = async (shortUrl) => {
   const cacheKey = getCacheKey(shortUrl);
+  const clickKey = `analytics:clicks:${shortUrl}`;
 
-  // 1. Try Redis first
-  let cachedUrl = null;
+  let fullUrl = null;
 
+  // 1. Try Redis cache
   try {
-    cachedUrl = await redis.get(cacheKey);
+    fullUrl = await redis.get(cacheKey);
   } catch (redisError) {
-    console.error("Redis GET failed:", redisError.message);
+    console.error("Redis cache GET failed:", redisError.message);
   }
 
   // 2. Cache HIT
-  if (cachedUrl) {
+  if (fullUrl) {
     console.log(`Redis HIT: ${shortUrl}`);
+  } else {
+    // 3. Cache MISS - fetch from MongoDB (read only)
+    console.log(`Redis MISS: ${shortUrl}`);
 
-    // Preserve current click-count behavior
-    await urlSchema.updateOne({ short_url: shortUrl }, { $inc: { clicks: 1 } });
+    const url = await urlSchema.findOne({
+      short_url: shortUrl,
+    });
 
-    return {
-      full_url: cachedUrl,
-    };
+    if (!url) {
+      return null;
+    }
+
+    fullUrl = url.full_url;
+
+    // 4. Store URL in Redis cache
+    try {
+      await redis.set(cacheKey, fullUrl, "EX", CACHE_TTL);
+    } catch (redisError) {
+      console.error("Redis cache SET failed:", redisError.message);
+    }
   }
 
-  // 3. Cache MISS - MongoDB lookup and increment click count
-  console.log(`Redis MISS: ${shortUrl}`);
-
-  const url = await urlSchema.findOneAndUpdate(
-    { short_url: shortUrl },
-    { $inc: { clicks: 1 } },
-    { new: true },
-  );
-
-  if (!url) {
-    return null;
-  }
-
-  // 4. Populate Redis cache
+  // 5. Increment click counter in Redis
   try {
-    await redis.set(cacheKey, url.full_url, "EX", CACHE_TTL);
+    const clicks = await redis.incr(clickKey);
+    console.log(`Redis click count for ${shortUrl}: ${clicks}`);
   } catch (redisError) {
-    console.error("Redis cache SET failed:", redisError.message);
+    console.error("Redis click counter INCR failed:", redisError.message);
   }
 
-  return url;
+  // 6. Return URL for redirect
+  return {
+    full_url: fullUrl,
+  };
 };
 
 export const getCustomShortUrl = async (slug) => {
