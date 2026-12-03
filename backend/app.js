@@ -15,6 +15,8 @@ import startAnalyticsJob from "./src/jobs/analytics.job.js";
 dotenv.config();
 
 const app = express();
+
+app.set("trust proxy", 1);
 app.disable("x-powered-by");
 app.use(
   cors({
@@ -46,7 +48,7 @@ const startServer = async () => {
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT}`);
-      // startAnalyticsJob();
+      startAnalyticsJob();
     });
   } catch (error) {
     console.error("Server startup failed:", error);
