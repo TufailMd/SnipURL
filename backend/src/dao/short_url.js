@@ -52,10 +52,10 @@ export const getShortUrl = async (shortUrl) => {
 
   // 2. Cache HIT
   if (fullUrl) {
-    console.log(`Redis HIT: ${shortUrl}`);
+    // console.log(`Redis HIT: ${shortUrl}`);
   } else {
     // 3. Cache MISS - fetch from MongoDB (read only)
-    console.log(`Redis MISS: ${shortUrl}`);
+    // console.log(`Redis MISS: ${shortUrl}`);
 
     const url = await urlSchema.findOne({
       short_url: shortUrl,
@@ -78,7 +78,7 @@ export const getShortUrl = async (shortUrl) => {
   // 5. Increment click counter in Redis
   try {
     const clicks = await redis.incr(clickKey);
-    console.log(`Redis click count for ${shortUrl}: ${clicks}`);
+    // console.log(`Redis click count for ${shortUrl}: ${clicks}`);
   } catch (redisError) {
     console.error("Redis click counter INCR failed:", redisError.message);
   }
