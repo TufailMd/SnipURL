@@ -95,3 +95,34 @@ The benchmark demonstrates that Redis caching can substantially improve redirect
 The warm-cache test achieved approximately 1,723 requests per second with 57.77 ms average latency and zero failed requests.
 
 Further testing is needed to evaluate cold-cache behavior, mixed workloads, sustained traffic, and production deployment performance.
+
+## 10. Day 7 — Repeatability Benchmark
+
+Three consecutive tests were conducted using the same k6 configuration:
+
+- Virtual users: 100
+- Duration: 30 seconds
+- URL selection: 50,000 random seeded URLs
+- Expected response: HTTP 302
+
+### Results
+
+| Metric               |    Run 1 |    Run 2 |    Run 3 |   Average |
+| -------------------- | -------: | -------: | -------: | --------: |
+| Requests             |   64,141 |   66,125 |   67,340 | 65,868.67 |
+| Throughput (req/s)   | 2,135.13 | 2,196.97 | 2,242.79 |  2,191.63 |
+| Average latency (ms) |    46.68 |    45.34 |    44.44 |     45.49 |
+| Median latency (ms)  |    44.39 |    42.68 |    41.40 |     42.82 |
+| P95 latency (ms)     |    70.61 |    68.64 |    62.42 |     67.22 |
+| Failed requests      |       0% |       0% |       0% |        0% |
+
+### Analysis
+
+- All three benchmark runs completed without failed requests.
+- Throughput increased across consecutive runs.
+- P95 latency decreased across the three runs.
+- Average throughput was approximately 2,191.63 requests per second.
+
+### Conclusion
+
+The repeated tests demonstrate consistent redirect performance under the tested local workload. Results should be interpreted alongside cache state, background job activity, and test environment conditions.
