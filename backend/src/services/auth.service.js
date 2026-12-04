@@ -1,4 +1,6 @@
 import bcryptjs from "bcryptjs";
+import crypto from "crypto";
+import sessionModel from "../models/session.model.js";
 import {
   findUserByUsernameOrEmail,
   findUserByEmail,
@@ -32,7 +34,7 @@ export const registerUser = async (userData) => {
 
   const accessToken = signToken({ id: user._id, type: "access" }, "15m");
 
-  const refreshToken = signToken({ id: user._id, type: "refresh" }, "7d");
+  const refreshToken = await createRefreshSession(user._id);
 
   return { user, accessToken, refreshToken };
 };
@@ -65,17 +67,38 @@ export const loginUser = async (userData) => {
 
   const accessToken = signToken({ id: user._id, type: "access" }, "15m");
 
-  const refreshToken = signToken({ id: user._id, type: "refresh" }, "7d");
+  const refreshToken = await createRefreshSession(user._id);
 
   return { user, accessToken, refreshToken };
 };
 
 // REFRESH TOKEN
-export const refreshUserTokens = async (token) => {
-  const decoded = verifyToken(token);
 
-  if (decoded.type !== "refresh") {
+export const refreshUserTokens = async (token) => {
+  let decoded;
+
+  try {
+    decoded = verifyToken(token);
+  } catch {
+    const error = new Error("Invalid or expired refresh token");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  if (decoded.type !== "refresh" || !decoded.jti) {
     const error = new Error("Invalid refresh token");
+    error.statusCode = 401;
+    throw error;
+  }
+
+  const session = await sessionModel.findOneAndDelete({
+    user: decoded.id,
+    tokenHash: hashRefreshToken(token),
+    expiresAt: { $gt: new Date() },
+  });
+
+  if (!session) {
+    const error = new Error("Refresh token has been revoked or already used");
     error.statusCode = 401;
     throw error;
   }
@@ -90,7 +113,7 @@ export const refreshUserTokens = async (token) => {
 
   const accessToken = signToken({ id: user._id, type: "access" }, "15m");
 
-  const refreshToken = signToken({ id: user._id, type: "refresh" }, "7d");
+  const refreshToken = await createRefreshSession(user._id);
 
   return { accessToken, refreshToken };
 };
@@ -99,7 +122,11 @@ const isValidEmail = (email) =>
   typeof email === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 
 const validateRegistration = ({ username, email, password }) => {
-  if (typeof username !== "string" || username.length < 2 || username.length > 80) {
+  if (
+    typeof username !== "string" ||
+    username.length < 2 ||
+    username.length > 80
+  ) {
     const error = new Error("Username must be between 2 and 80 characters");
     error.statusCode = 400;
     throw error;
@@ -116,4 +143,39 @@ const validateRegistration = ({ username, email, password }) => {
     error.statusCode = 400;
     throw error;
   }
+};
+
+const hashRefreshToken = (token) => {
+  return crypto.createHash("sha256").update(token).digest("hex");
+};
+
+const createRefreshToken = (userId) => {
+  return signToken(
+    {
+      id: userId,
+      type: "refresh",
+      jti: crypto.randomUUID(),
+    },
+    "7d",
+  );
+};
+
+const createRefreshSession = async (userId) => {
+  const refreshToken = createRefreshToken(userId);
+
+  await sessionModel.create({
+    user: userId,
+    tokenHash: hashRefreshToken(refreshToken),
+    expiresAt: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000),
+  });
+
+  return refreshToken;
+};
+
+export const logoutUser = async (token) => {
+  if (!token) return;
+
+  await sessionModel.findOneAndDelete({
+    tokenHash: hashRefreshToken(token),
+  });
 };

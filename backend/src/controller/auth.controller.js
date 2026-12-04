@@ -4,6 +4,7 @@ import {
   registerUser,
   loginUser,
   refreshUserTokens,
+  logoutUser,
 } from "../services/auth.service.js";
 
 import { sendResponse } from "../utils/responseHandler.js";
@@ -88,6 +89,10 @@ export const refreshToken = tryCatchWrapper(async (req, res) => {
 });
 
 export const logout = tryCatchWrapper(async (req, res) => {
+  const token = req.cookies.refreshToken;
+
+  await logoutUser(token);
+
   clearRefreshTokenCookie(res);
 
   return sendResponse(res, 200, "Logout successful");

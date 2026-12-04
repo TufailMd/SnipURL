@@ -15,3 +15,14 @@ export const signToken = (payload, expiresIn) => {
 export const verifyToken = (token) => {
   return jwt.verify(token, config.JWT_SECRET);
 };
+
+const createRefreshToken = (userId) => {
+  return signToken(
+    {
+      id: userId,
+      type: "refresh",
+      jti: crypto.randomUUID(),
+    },
+    "7d",
+  );
+};
