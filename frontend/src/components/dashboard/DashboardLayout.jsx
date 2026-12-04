@@ -1,9 +1,11 @@
+
 import {
   Bell,
   ChartNoAxesCombined,
   LayoutDashboard,
   Link as LinkIcon,
   Link2,
+  LogOut,
   Menu,
   Plus,
   Search,
@@ -12,9 +14,12 @@ import {
   X,
 } from "lucide-react";
 
-import { Link } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useSelector } from "react-redux";
+import { useDispatch, useSelector } from "react-redux";
+
+import { logout } from "../../app/slice/authSlice";
+import { logoutUser } from "../../api/user.api";
 
 // Dashboard navigation items
 const items = [
@@ -48,7 +53,10 @@ function Avatar({ user, small = false }) {
 }
 
 // Mobile Bottom Navigation
-export function MobileBottomNavigation({ onCreate, activePage = "Overview" }) {
+export function MobileBottomNavigation({
+  onCreate,
+  activePage = "Overview",
+}) {
   return (
     <nav
       className="fixed inset-x-0 bottom-0 z-40 flex h-17 items-center justify-around border-t border-[#e5dcce] bg-[#fff8f6]/95 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
@@ -56,7 +64,10 @@ export function MobileBottomNavigation({ onCreate, activePage = "Overview" }) {
     >
       <Link
         to="/dashboard"
-        className={`grid place-items-center gap-1 text-xs ${activePage === "Overview" ? "font-bold text-[#ae2900]" : "text-[#765d56]"}`}
+        className={`grid place-items-center gap-1 text-xs ${activePage === "Overview"
+          ? "font-bold text-[#ae2900]"
+          : "text-[#765d56]"
+          }`}
       >
         <LayoutDashboard size={19} />
         Overview
@@ -64,7 +75,10 @@ export function MobileBottomNavigation({ onCreate, activePage = "Overview" }) {
 
       <Link
         to="/dashboard/links"
-        className={`grid place-items-center gap-1 text-xs ${activePage === "My Links" ? "font-bold text-[#ae2900]" : "text-[#765d56]"}`}
+        className={`grid place-items-center gap-1 text-xs ${activePage === "My Links"
+          ? "font-bold text-[#ae2900]"
+          : "text-[#765d56]"
+          }`}
       >
         <LinkIcon size={19} />
         My Links
@@ -80,7 +94,10 @@ export function MobileBottomNavigation({ onCreate, activePage = "Overview" }) {
 
       <Link
         to="/dashboard/analytics"
-        className={`grid place-items-center gap-1 text-xs ${activePage === "Analytics" ? "font-bold text-[#ae2900]" : "text-[#765d56]"}`}
+        className={`grid place-items-center gap-1 text-xs ${activePage === "Analytics"
+          ? "font-bold text-[#ae2900]"
+          : "text-[#765d56]"
+          }`}
       >
         <ChartNoAxesCombined size={19} />
         Analytics
@@ -98,14 +115,39 @@ export function MobileBottomNavigation({ onCreate, activePage = "Overview" }) {
 }
 
 // Dashboard Layout
-export default function DashboardLayout({ children, onCreate, activePage = "Overview" }) {
+export default function DashboardLayout({
+  children,
+  onCreate,
+  activePage = "Overview",
+}) {
   const user = useSelector((state) => state.auth.user);
 
+  const dispatch = useDispatch();
+  const navigate = useNavigate();
+
   const [open, setOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Logout Handler
+  const handleLogout = async () => {
+    if (loggingOut) return;
+
+    setLoggingOut(true);
+
+    try {
+      await logoutUser();
+    } catch (error) {
+      console.error("Logout API failed:", error);
+    } finally {
+      // Clear local authentication state even if the API fails
+      dispatch(logout());
+      navigate({ to: "/auth", replace: true });
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#fff8f6] font-body text-[#251914]">
-
       {/* Mobile Menu Toggle */}
       <button
         onClick={() => setOpen(!open)}
@@ -138,7 +180,6 @@ export default function DashboardLayout({ children, onCreate, activePage = "Over
             <span className="grid size-9 place-items-center rounded-xl bg-[#ae2900] text-white">
               <Link2 size={18} />
             </span>
-
             SnipURL
           </Link>
 
@@ -165,7 +206,10 @@ export default function DashboardLayout({ children, onCreate, activePage = "Over
         </div>
 
         {/* User Profile */}
-        <div id="profile" className="border-t border-[#e5dcce] pt-4">
+        <div
+          id="profile"
+          className="border-t border-[#e5dcce] pt-4"
+        >
           <div className="flex items-center gap-3 rounded-xl border border-[#e5dcce] bg-[#fff8f6] p-2">
             <Avatar user={user} />
 
@@ -179,12 +223,22 @@ export default function DashboardLayout({ children, onCreate, activePage = "Over
               </p>
             </div>
           </div>
+
+          {/* Logout Button */}
+          <button
+            type="button"
+            onClick={handleLogout}
+            disabled={loggingOut}
+            className="mt-3 flex w-full items-center gap-3 rounded-xl px-4 py-3 text-sm font-medium text-[#ae2900] transition hover:bg-[#ffe9e2] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <LogOut size={18} />
+            {loggingOut ? "Signing out..." : "Logout"}
+          </button>
         </div>
       </aside>
 
       {/* Header */}
       <header className="fixed left-0 right-0 top-0 z-30 flex h-18 items-center justify-between border-b border-[#e5dcce] bg-[#fff8f6]/92 px-5 pl-16 backdrop-blur md:left-64 md:px-8">
-
         {/* Search */}
         <div className="relative w-full max-w-md">
           <Search
@@ -230,8 +284,10 @@ export default function DashboardLayout({ children, onCreate, activePage = "Over
       </main>
 
       {/* Mobile Navigation */}
-      <MobileBottomNavigation onCreate={onCreate} activePage={activePage} />
-
+      <MobileBottomNavigation
+        onCreate={onCreate}
+        activePage={activePage}
+      />
     </div>
   );
 }
