@@ -38,6 +38,17 @@ const errorHandler = (err, req, res, next) => {
 
   const statusCode = error.statusCode || 500;
 
+  if (statusCode >= 500) {
+    req.log?.error(
+      {
+        err,
+        method: req.method,
+        url: req.path,
+      },
+      "Unhandled server error",
+    );
+  }
+
   res.status(statusCode).json({
     success: false,
     status: error.status || "error",

@@ -26,6 +26,8 @@
     "mongoose": "^8.24.12",
     "nanoid": "^5.1.5",
     "node-cron": "^4.6.0",
+    "pino": "^10.4.0",
+    "pino-http": "^11.0.0",
     "rate-limit-redis": "^6.0.2"
   },
   "devDependencies": {

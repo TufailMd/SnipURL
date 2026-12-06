@@ -2,7 +2,9 @@ import express from "express";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import pinoHttp from "pino-http";
 
+import logger from "./src/utils/logger.js";
 import shortUrlRoute from "./src/routes/short_url.route.js";
 import authRouter from "./src/routes/auth.routes.js";
 import userRouter from "./src/routes/user.route.js";
@@ -16,6 +18,35 @@ const app = express();
 
 app.set("trust proxy", 1);
 app.disable("x-powered-by");
+app.use(
+  pinoHttp({
+    logger,
+
+    customLogLevel: (req, res, error) => {
+      if (error || res.statusCode >= 500) return "error";
+      if (res.statusCode >= 400) return "warn";
+      return "info";
+    },
+
+    serializers: {
+      req(req) {
+        return {
+          id: req.id,
+          method: req.method,
+          url: req.url.split("?")[0],
+          remoteAddress: req.remoteAddress,
+          remotePort: req.remotePort,
+        };
+      },
+
+      res(res) {
+        return {
+          statusCode: res.statusCode,
+        };
+      },
+    },
+  }),
+);
 
 app.use(
   cors({
