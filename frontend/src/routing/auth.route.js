@@ -1,11 +1,10 @@
-import { createRoute } from "@tanstack/react-router";
+import { createRoute, lazyRouteComponent } from "@tanstack/react-router";
 import { rootRoute } from "./root.route";
-import AuthPage from "../pages/AuthPage";
 import { checkGuest } from "../utils/helper";
 
 export const authPageRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/auth",
-  component: AuthPage,
+  component: lazyRouteComponent(() => import("../pages/AuthPage"), "default"),
   beforeLoad: checkGuest,
 });
