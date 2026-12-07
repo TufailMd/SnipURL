@@ -2,264 +2,249 @@
 
 **Shorten links. Track journeys. Understand your audience.**
 
-SnipURL is a full-stack URL shortener with a React dashboard and an Express API. Create compact links, optionally choose an alias when signed in, manage your saved links, and review aggregate click counts.
+SnipURL is a full-stack URL shortener built with React, Express, MongoDB, and Redis. It supports anonymous and authenticated link creation, optional custom aliases for signed-in users, link management, aggregate click analytics, and cached redirects.
 
 [![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](https://react.dev/)
 [![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![Express](https://img.shields.io/badge/Express-5-000000?logo=express&logoColor=white)](https://expressjs.com/)
 [![MongoDB](https://img.shields.io/badge/MongoDB-Mongoose-47A248?logo=mongodb&logoColor=white)](https://mongoosejs.com/)
+[![Redis](https://img.shields.io/badge/Redis-7-DC382D?logo=redis&logoColor=white)](https://redis.io/)
 
-[Repository](https://github.com/TufailMd/SnipURL) · [Author](https://github.com/TufailMd)
+[Live Application](https://snip-url-five.vercel.app) · [Backend API](https://snipurl-5nv0.onrender.com) · [Repository](https://github.com/TufailMd/SnipURL)
 
 ## Table of Contents
 
-- [Project Overview](#project-overview)
-- [Screenshots and Demo](#screenshots-and-demo)
+- [Overview](#overview)
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Technology Stack](#technology-stack)
-- [System Architecture](#system-architecture)
+- [Architecture](#architecture)
 - [Project Structure](#project-structure)
 - [Getting Started](#getting-started)
+- [Docker Setup](#docker-setup)
 - [Environment Variables](#environment-variables)
 - [API Reference](#api-reference)
 - [Database Design](#database-design)
 - [Application Workflows](#application-workflows)
-- [Security](#security)
+- [Security and Reliability](#security-and-reliability)
+- [Testing](#testing)
+- [Performance Benchmarks](#performance-benchmarks)
 - [Deployment](#deployment)
 - [Roadmap](#roadmap)
 - [Contributing](#contributing)
 - [License](#license)
 - [Author](#author)
 
-## Project Overview
+## Overview
 
-SnipURL turns long destination URLs into shorter links that redirect visitors to the original address. Short links are easier to share and can be associated with an account, making it possible to review saved links and their total click counts from a dashboard.
+SnipURL converts long destination URLs into compact links. Visitors can use links without creating an account, while signed-in users can create custom aliases and manage their saved links through a dashboard.
 
-The project is a practical full-stack example: a Vite-powered React SPA communicates with an Express REST API, MongoDB stores users and links, and route middleware separates public link creation and redirects from authenticated account features. The analytics shown today are based on aggregate click counters; the backend does not record individual click events.
+The backend uses Redis to cache frequently accessed short URLs and to enforce URL-creation rate limits. Redirect clicks are counted in Redis and persisted to MongoDB in batches using a recoverable transactional pipeline. MongoDB remains the durable source of URL and analytics data.
 
-## Screenshots and Demo
+Analytics currently provide aggregate click counts and link rankings. SnipURL does not currently collect individual visitor profiles, device attributes, or geographic locations.
 
-Screenshots have not been added to the repository yet. Replace the placeholders below with real captures when available.
+## Screenshots
 
-| Screen         | Preview                 |
-| -------------- | ----------------------- |
-| Landing Page   | Screenshot not provided |
-| Authentication | Screenshot not provided |
-| Dashboard      | Screenshot not provided |
-| My Links       | Screenshot not provided |
-| Analytics      | Screenshot not provided |
+| Landing page                                          | Dashboard                                       |
+| ----------------------------------------------------- | ----------------------------------------------- |
+| ![Landing page](backend/docs/images/landing-page.png) | ![Dashboard](backend/docs/images/dashboard.png) |
 
-**Live demo:** No deployed application URL is configured in the repository.
+| My Links                                      | Create short URL                                              |
+| --------------------------------------------- | ------------------------------------------------------------- |
+| ![My Links](backend/docs/images/my-links.png) | ![Create short URL](backend/docs/images/create-short-url.png) |
+
+| Analytics overview                                                | Link analytics                                            |
+| ----------------------------------------------------------------- | --------------------------------------------------------- |
+| ![Analytics overview](backend/docs/images/analytics-overview.png) | ![Link analytics](backend/docs/images/link-analytics.png) |
+
+| Login                                   | Registration                                      |
+| --------------------------------------- | ------------------------------------------------- |
+| ![Login](backend/docs/images/login.png) | ![Registration](backend/docs/images/register.png) |
+
+**Responsive layout**
+
+![Mobile view](backend/docs/images/mobile-view.png)
 
 ## Features
 
 ### URL management
 
-- Create a short URL from a valid `http://` or `https://` destination.
-- Generate a seven-character Nano ID alias by default.
-- Signed-in users can provide an optional unique custom alias of 3–64 letters, numbers, hyphens, or underscores.
-- Redirect short-link visits to the original destination and increment the link's aggregate click counter.
-- Copy short links from the creation form, dashboard, and link list.
-- Create links without an account. Anonymous links are not associated with a user account and therefore do not appear in an account's saved-link list.
-- The current API supports creating and listing links; it does not provide link edit or delete endpoints.
+- Create short links from valid `http://` and `https://` destination URLs.
+- Generate seven-character Nano ID aliases by default.
+- Allow signed-in users to choose a unique custom alias (3–64 characters; letters, numbers, hyphens, and underscores).
+- Support anonymous link creation.
+- Redirect visitors to the original destination.
+- Cache redirect lookups in Redis using a cache-aside strategy with a 24-hour TTL.
+- Copy generated short links from the interface.
+
+The current API supports link creation and listing. Link editing and deletion endpoints are not currently provided.
 
 ### Authentication
 
-- Register with a username, email address, and password.
-- Log in and log out.
-- Use short-lived access JWTs and a refresh JWT stored in an HTTP-only cookie.
-- Refresh the access token when an authenticated dashboard route is loaded.
-- Registration and sign-in validate required values; registration enforces a 2–80 character username, a valid email format, and a password of at least eight characters.
+- Register and sign in using email and password.
+- Issue 15-minute access tokens and seven-day refresh tokens.
+- Store refresh-token session hashes in MongoDB rather than storing raw refresh tokens.
+- Rotate refresh tokens on successful refresh requests.
+- Revoke the refresh session on logout.
+- Store the refresh token in an HTTP-only cookie.
 
-### Dashboard and My Links
+### Dashboard and link management
 
-- View account-specific saved links, total link count, aggregate clicks, recent links, and top links.
-- Search saved links by short URL or destination, sort by click count, refresh the list, paginate locally, and export the filtered list as CSV.
-- Copy a short URL or open its destination from the links workspace.
-- Use a responsive dashboard with a mobile menu and bottom navigation.
+- View account-owned links and aggregate click counts.
+- Review total links, total clicks, recent links, and top-performing links.
+- Search, sort, paginate, and export link data.
+- Use responsive dashboard layouts for desktop and mobile.
 
 ### Analytics
 
-- See total aggregate clicks and a top-performing links ranking for account-owned links.
-- Export link-level short URL, destination, and total click data as CSV or JSON.
-- Time-series charts, daily metrics, unique visitors, device breakdowns, and geographic data are **not available**: the API stores only a total click count per link, not individual click events or visitor attributes.
+- Increment click counters in Redis during redirects.
+- Persist click counts through a scheduled background job.
+- Move pending counters into processing batches atomically using Redis Lua scripts.
+- Use MongoDB transactions and a unique batch ledger to prevent duplicate click increments during retries.
+- Recover from interrupted persistence/cleanup operations without losing a committed batch or counting it twice.
+
+Analytics are aggregate-based. Time-series, unique-visitor, device, and geographic analytics are not currently implemented.
+
+### Operational reliability
+
+- Structured JSON logging with Pino and request logging with `pino-http`.
+- Redaction of sensitive authentication-related log fields.
+- Health endpoint that checks MongoDB and Redis.
+- Graceful shutdown for the HTTP server, analytics job, MongoDB, and Redis.
+- Redis reconnection handling and health degradation when Redis is unavailable.
 
 ## Technology Stack
 
-| Category                 | Technology                                  | Purpose                                                            |
-| ------------------------ | ------------------------------------------- | ------------------------------------------------------------------ |
-| Frontend                 | React 19, JavaScript, Vite 6                | Single-page user interface and development/build tooling           |
-| Client routing and state | TanStack Router, Redux Toolkit, React Redux | Route navigation, authentication state, and route guards           |
-| Data fetching            | TanStack Query, Axios                       | API requests and client-side query caching                         |
-| Styling                  | Tailwind CSS 4, `@tailwindcss/vite`         | Responsive interface styling                                       |
-| Backend                  | Node.js, Express 5 (ES modules)             | HTTP API, redirect handling, and business logic                    |
-| Database                 | MongoDB, Mongoose 8                         | Persist users and shortened URLs                                   |
-| Authentication           | `jsonwebtoken`, `bcryptjs`, `cookie-parser` | Signed access/refresh tokens, password hashing, and cookie parsing |
-| Short ID generation      | `nanoid`                                    | Generate default short-link aliases                                |
-| Hosting                  | Not configured                              | No deployment platform or deployment manifests are present         |
+| Area                       | Technologies                                 |
+| -------------------------- | -------------------------------------------- |
+| Frontend                   | React 19, JavaScript, Vite 6                 |
+| Routing and state          | TanStack Router, Redux Toolkit, React Redux  |
+| Data fetching              | TanStack Query, Axios                        |
+| Styling                    | Tailwind CSS 4                               |
+| Backend                    | Node.js, Express 5                           |
+| Database                   | MongoDB, Mongoose 8                          |
+| Cache and rate-limit store | Redis 7, ioredis                             |
+| Authentication             | JSON Web Tokens, bcryptjs, HTTP-only cookies |
+| Background jobs            | node-cron                                    |
+| Logging                    | Pino, pino-http                              |
+| Testing                    | Vitest, Supertest                            |
+| Load testing               | k6                                           |
+| Containerization           | Docker, Docker Compose                       |
+| Web serving                | Nginx                                        |
 
-## System Architecture
+## Architecture
 
-The browser application calls the Express API. Controllers handle HTTP requests, services implement authentication and link-creation rules, and DAO functions read and write Mongoose models in MongoDB. User-link retrieval and short-link redirection call DAO functions directly from their controllers.
+### High-level system architecture
+
+![SnipURL system architecture](backend/docs/images/architecture.png)
 
 ```mermaid
 flowchart LR
-    Visitor[User or visitor] --> UI[React SPA<br/>Vite]
-    UI -->|REST API / Bearer access token| API[Express API]
+    Visitor[User or visitor] --> UI[React SPA]
+    UI -->|REST API| API[Express API]
     API --> Auth[Authentication middleware]
     API --> Controllers[Controllers]
-    Controllers --> Services[Services<br/>auth and link creation]
-    Controllers --> DAO[DAO functions]
-    Services --> DAO
+    Controllers --> Services[Services]
+    Services --> DAO[Data access layer]
     DAO --> Models[Mongoose models]
-    Models --> DB[(MongoDB)]
+    Models --> Mongo[(MongoDB)]
+    API --> Redis[(Redis)]
+    API --> Logger[Pino logging]
+    API --> Health[Health checks]
 ```
 
-### Short-link redirect flow
+### Redis cache-aside redirect flow
 
-```mermaid
-sequenceDiagram
-    participant V as Visitor
-    participant E as Express redirect route
-    participant D as Short URL DAO
-    participant M as MongoDB
-    V->>E: GET /{alias}
-    E->>D: Find alias and increment clicks
-    D->>M: Atomic findOneAndUpdate
-    M-->>D: Link with updated aggregate count
-    D-->>E: Destination URL or no match
-    alt Link exists
-        E-->>V: HTTP redirect to original URL
-    else Link does not exist
-        E-->>V: 404 Short URL not found
-    end
-```
+![Redis caching architecture](backend/docs/images/redis-caching-architecture.png)
+
+1. A visitor requests a short URL.
+2. The backend checks Redis for the short URL.
+3. On a cache hit, the cached destination is used.
+4. On a cache miss, the backend fetches the URL from MongoDB and populates Redis.
+5. The visitor is redirected to the destination.
+
+Cached URL records use a 24-hour TTL.
+
+### Transactional analytics pipeline
+
+![Transactional analytics pipeline](backend/docs/images/analytics-pipeline.png)
+
+The analytics worker periodically moves pending Redis click counters into a processing batch. It then writes a unique batch ledger entry and increments the corresponding MongoDB URL click count in a transaction. Redis processing data is removed only after the database operation is confirmed. Batch identifiers and conditional cleanup make retries safe against duplicate increments.
 
 ## Project Structure
 
 ```text
 SnipURL/
 ├── backend/
+│   ├── docs/
+│   │   ├── images/
+│   │   └── PERFORMANCE.md
+│   ├── scripts/
+│   │   ├── loadtest.js
+│   │   ├── loadtest-cache.js
+│   │   ├── loadtest-production.js
+│   │   ├── seedLoadTest.js
+│   │   ├── test-analytics-integration.js
+│   │   ├── test-analytics-recovery.js
+│   │   └── test-analytics-transaction.js
+│   ├── src/
+│   │   ├── config/
+│   │   ├── controller/
+│   │   ├── dao/
+│   │   ├── jobs/
+│   │   ├── middleware/
+│   │   ├── models/
+│   │   ├── routes/
+│   │   ├── services/
+│   │   ├── tests/
+│   │   └── utils/
 │   ├── .env.example
-│   ├── .gitignore
+│   ├── Dockerfile
 │   ├── app.js
-│   ├── package-lock.json
-│   ├── package.json
-│   └── src/
-│       ├── config/
-│       │   ├── config.js
-│       │   └── db.config.js
-│       ├── controller/
-│       │   ├── auth.controller.js
-│       │   ├── short_url.controller.js
-│       │   └── user.controller.js
-│       ├── dao/
-│       │   ├── short_url.js
-│       │   └── user.dao.js
-│       ├── middleware/
-│       │   └── auth.middleware.js
-│       ├── models/
-│       │   ├── short_url.model.js
-│       │   └── user.model.js
-│       ├── routes/
-│       │   ├── auth.routes.js
-│       │   ├── short_url.route.js
-│       │   └── user.route.js
-│       ├── services/
-│       │   ├── auth.service.js
-│       │   └── short_url.service.js
-│       └── utils/
-│           ├── error.middleware.js
-│           ├── helper.js
-│           ├── responseHandler.js
-│           └── tryCatchWrapper.js
-└── frontend/
-    ├── .env.example
-    ├── .gitignore
-    ├── eslint.config.js
-    ├── index.html
-    ├── package-lock.json
-    ├── package.json
-    ├── public/
-    ├── vite.config.js
-    └── src/
-        ├── App.css
-        ├── RootLayout.jsx
-        ├── index.css
-        ├── main.jsx
-        ├── queryClient.js
-        ├── api/
-        │   ├── shortUrl.api.js
-        │   └── user.api.js
-        ├── app/
-        │   ├── store.js
-        │   └── slice/
-        │       └── authSlice.js
-        ├── assets/
-        ├── components/
-        │   ├── auth/
-        │   ├── dashboard/
-        │   └── landing/
-        ├── pages/
-        │   ├── AnalyticsPage.jsx
-        │   ├── AuthPage.jsx
-        │   ├── DashboardPage.jsx
-        │   ├── HomePage.jsx
-        │   ├── LandingPage.jsx
-        │   └── MyLinksPage.jsx
-        ├── routing/
-        │   ├── analytics.js
-        │   ├── auth.route.js
-        │   ├── dashboard.js
-        │   ├── homepage.js
-        │   ├── my-links.js
-        │   ├── root.route.js
-        │   └── routeTree.js
-        └── utils/
-            ├── axiosInstance.js
-            └── helper.js
+│   ├── server.js
+│   └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── api/
+│   │   ├── app/
+│   │   ├── assets/
+│   │   ├── components/
+│   │   ├── pages/
+│   │   ├── routing/
+│   │   └── utils/
+│   ├── Dockerfile
+│   ├── vite.config.js
+│   └── package.json
+├── docker-compose.yml
+└── README.md
 ```
-
-- `frontend/src/components/` contains reusable landing, authentication, and dashboard UI.
-- `frontend/src/pages/` contains the landing, authentication, dashboard, My Links, and Analytics screens.
-- `frontend/src/routing/` defines TanStack Router routes and authenticated dashboard guards.
-- `frontend/src/api/` contains client calls to the backend; `frontend/src/utils/` configures Axios and route authentication helpers.
-- `frontend/src/app/` holds the Redux store and authentication slice.
-- `backend/src/routes/` maps API paths to controllers; `backend/src/controller/` handles requests and responses.
-- `backend/src/services/` contains authentication and short-link creation logic; `backend/src/dao/` performs database operations.
-- `backend/src/models/` defines Mongoose schemas; `backend/src/middleware/` contains bearer-token authentication.
-- `backend/src/config/` loads required settings and connects to MongoDB; `backend/src/utils/` contains token helpers, response utilities, async wrappers, and error handling.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js and npm (use a Node.js release supported by the installed Vite and Express dependencies).
-- MongoDB, either a local instance or a MongoDB connection string.
+- Node.js and npm.
+- MongoDB, either a local instance or a reachable MongoDB deployment.
+- Redis, either locally or through Docker.
 - Git.
 
-### Clone the repository
+### 1. Clone the repository
 
-```bash
+```powershell
 git clone https://github.com/TufailMd/SnipURL.git
 cd SnipURL
 ```
 
-### Configure the environment
-
-In PowerShell, create local environment files from the examples:
+### 2. Configure the backend environment
 
 ```powershell
 Copy-Item backend\.env.example backend\.env
-Copy-Item frontend\.env.example frontend\.env
 ```
 
-Edit both files with the local values shown under [Environment Variables](#environment-variables). The checked-in examples use example hostnames; replace them before starting the application.
+Open `backend/.env` and set the connection strings and secrets for your environment. Do not commit this file.
 
-### Install dependencies
-
-There is no root-level package manifest, so install each application separately:
+### 3. Install dependencies
 
 ```powershell
 Set-Location backend
@@ -269,11 +254,23 @@ Set-Location ..\frontend
 npm install
 ```
 
-### Start MongoDB
+### 4. Start MongoDB and Redis
 
-Start your local MongoDB service or configure `MONGO_URI` to point to a reachable MongoDB instance. The backend connects to the configured database during startup and exits if it cannot connect.
+Make sure MongoDB is reachable using the configured MongoDB URI.
 
-### Start the backend
+For a local Redis instance, you can start Redis with Docker:
+
+```powershell
+docker run --name snipurl-redis -p 6379:6379 -d redis:7-alpine
+```
+
+If the container already exists, start it with:
+
+```powershell
+docker start snipurl-redis
+```
+
+### 5. Start the backend
 
 In a terminal:
 
@@ -282,78 +279,85 @@ Set-Location backend
 npm run dev
 ```
 
-The backend listens on `PORT` (default `3000`).
+The backend uses `PORT` when configured; otherwise, it defaults to port `3000`.
 
-### Start the frontend
+### 6. Start the frontend
 
-In another terminal:
+In a second terminal:
 
 ```powershell
 Set-Location frontend
 npm run dev
 ```
 
-Vite prints its local development address (typically `http://localhost:5173`). Ensure `FRONTEND_URL` in the backend environment exactly matches that origin.
+Vite prints the local frontend URL in the terminal. Set the backend CORS origin to match that exact URL.
 
 ### Available scripts
 
-| Package  | Command           | Description                                                      |
-| -------- | ----------------- | ---------------------------------------------------------------- |
-| Backend  | `npm start`       | Start Express with Node.js                                       |
-| Backend  | `npm run dev`     | Start Express using Nodemon                                      |
-| Backend  | `npm test`        | Not configured; the script exits with “Error: no test specified” |
-| Frontend | `npm run dev`     | Start the Vite development server                                |
-| Frontend | `npm run build`   | Create the production build in `frontend/dist/`                  |
-| Frontend | `npm run preview` | Preview the production build locally                             |
-| Frontend | `npm run lint`    | Run ESLint                                                       |
+| Package  | Command              | Description                               |
+| -------- | -------------------- | ----------------------------------------- |
+| Backend  | `npm run dev`        | Start the backend with Node.js watch mode |
+| Backend  | `npm start`          | Start the backend                         |
+| Backend  | `npm test`           | Run the Vitest test suite                 |
+| Backend  | `npm run test:watch` | Run Vitest in watch mode                  |
+| Frontend | `npm run dev`        | Start the Vite development server         |
+| Frontend | `npm run build`      | Build the frontend                        |
+| Frontend | `npm run preview`    | Preview the production build              |
+| Frontend | `npm run lint`       | Run ESLint                                |
+
+## Docker Setup
+
+The repository includes a Docker Compose configuration for the frontend, backend, and Redis services.
+
+```powershell
+docker compose up --build -d
+docker compose ps
+docker compose logs -f
+```
+
+Stop the services:
+
+```powershell
+docker compose down
+```
+
+**Important:** MongoDB is not defined as a service in the current Compose file. Configure a reachable MongoDB instance separately. The current Compose file also references an external, pre-existing Redis data volume; on a fresh machine, that volume must be created or the Compose volume configuration must be adjusted before startup.
 
 ## Environment Variables
 
-The backend loads its environment from `backend/.env`; Vite exposes `VITE_API_URL` to the frontend at build/dev time. Never commit real secrets or credentials.
+Configure the backend values in `backend/.env`. The checked-in `backend/.env.example` is the starting point; use values appropriate to your local or hosted environment.
 
-### Backend: `backend/.env`
+| Variable         | Purpose                                                                 |
+| ---------------- | ----------------------------------------------------------------------- |
+| `MONGO_URI`      | MongoDB connection string                                               |
+| `MONGO_URI_TEST` | MongoDB connection string for test use, where configured                |
+| `ATLASDB_URL`    | MongoDB Atlas connection string, where configured                       |
+| `APP_URL`        | Public/base URL used when constructing generated short links            |
+| `FRONTEND_URL`   | Allowed frontend origin for credentialed CORS requests                  |
+| `NODE_ENV`       | Runtime environment                                                     |
+| `JWT_SECRET`     | Secret used to sign and verify JWTs                                     |
+| `REDIS_URL`      | Redis connection string; use `rediss://` when the provider requires TLS |
+| `PORT`           | Backend listening port; defaults to `3000`                              |
 
-```dotenv
-MONGO_URI=mongodb://127.0.0.1:27017/snipurl
-JWT_SECRET=replace-with-a-long-random-secret
-APP_URL=http://localhost:3000
-FRONTEND_URL=http://localhost:5173
-PORT=3000
-NODE_ENV=development
-```
+For local development, use a local MongoDB URI and `redis://localhost:6379`. For hosted Redis providers that require TLS, use the provider's TLS connection URL.
 
-| Variable       | Required    | Purpose                                                              |
-| -------------- | ----------- | -------------------------------------------------------------------- |
-| `MONGO_URI`    | Yes         | MongoDB connection URI                                               |
-| `JWT_SECRET`   | Yes         | Secret used to sign and verify JWTs                                  |
-| `APP_URL`      | Yes         | Backend base URL used when returning a newly created short URL       |
-| `FRONTEND_URL` | Recommended | Allowed CORS origin for the frontend; requests include credentials   |
-| `PORT`         | No          | Express listen port; defaults to `3000`                              |
-| `NODE_ENV`     | No          | Controls whether refresh cookies use the `Secure` flag in production |
-
-### Frontend: `frontend/.env`
-
-```dotenv
-VITE_API_URL=http://localhost:3000
-```
-
-`VITE_API_URL` is the backend base URL used by Axios. For deployments, set it to the deployed backend origin before building the frontend.
+Never commit real credentials, tokens, or secrets.
 
 ## API Reference
 
-The API is served by the backend origin. Examples below assume `http://localhost:3000`. Endpoints are based on the Express route registrations in `backend/app.js`.
+The examples below assume the backend is running at `http://localhost:3000`.
 
 ### Authentication
 
-| Method | Endpoint             | Description                                                                | Authentication           |
-| ------ | -------------------- | -------------------------------------------------------------------------- | ------------------------ |
-| `POST` | `/api/auth/register` | Register a user; returns an access token and sets the refresh-token cookie | Public                   |
-| `POST` | `/api/auth/login`    | Sign in; returns an access token and sets the refresh-token cookie         | Public                   |
-| `POST` | `/api/auth/refresh`  | Rotate refresh token and return a new access token                         | Refresh-token cookie     |
-| `POST` | `/api/auth/logout`   | Clear the refresh-token cookie                                             | No bearer token required |
-| `GET`  | `/api/auth/me`       | Return the authenticated user's profile                                    | Bearer access token      |
+| Method | Endpoint             | Description                                         | Authentication       |
+| ------ | -------------------- | --------------------------------------------------- | -------------------- |
+| `POST` | `/api/auth/register` | Register a user                                     | Public               |
+| `POST` | `/api/auth/login`    | Sign in                                             | Public               |
+| `POST` | `/api/auth/refresh`  | Rotate refresh session and issue a new access token | Refresh-token cookie |
+| `POST` | `/api/auth/logout`   | Revoke refresh session and clear cookie             | Refresh-token cookie |
+| `GET`  | `/api/auth/me`       | Get current user profile                            | Bearer access token  |
 
-Registration request:
+Registration body:
 
 ```json
 {
@@ -363,43 +367,16 @@ Registration request:
 }
 ```
 
-Successful registration response (`201`; a refresh cookie is also set):
-
-```json
-{
-  "success": true,
-  "message": "User registered successfully",
-  "user": {
-    "username": "sam",
-    "email": "sam@example.com"
-  },
-  "accessToken": "<access-jwt>"
-}
-```
-
-Login uses `email` and `password` in the request body and returns the same response shape with the message `"User logged in successfully"`.
-
-Current-user response:
-
-```json
-{
-  "user": {
-    "_id": "<user-id>",
-    "username": "sam",
-    "email": "sam@example.com",
-    "avatar": "<gravatar-url>"
-  }
-}
-```
+Login accepts `email` and `password`.
 
 ### URL management
 
-| Method | Endpoint      | Description                                                      | Authentication               |
-| ------ | ------------- | ---------------------------------------------------------------- | ---------------------------- |
-| `POST` | `/api/create` | Create a short URL; alias is accepted for authenticated users    | Optional bearer access token |
-| `GET`  | `/{alias}`    | Increment the link's click count and redirect to its destination | Public                       |
+| Method | Endpoint      | Description                          | Authentication               |
+| ------ | ------------- | ------------------------------------ | ---------------------------- |
+| `POST` | `/api/create` | Create a short URL                   | Optional bearer access token |
+| `GET`  | `/{alias}`    | Redirect to the original destination | Public                       |
 
-Create-link request:
+Create-link body:
 
 ```json
 {
@@ -408,185 +385,215 @@ Create-link request:
 }
 ```
 
-The `slug` field is optional. For an authenticated request, an alias must be 3–64 characters and contain only letters, numbers, hyphens, or underscores. Without a signed-in user, the API generates a Nano ID alias. A successful response is the short URL as plain text, for example:
+The `slug` is optional. Authenticated users can provide a custom alias that follows the allowed length and character rules. Anonymous requests receive a generated Nano ID alias.
 
-```text
-http://localhost:3000/Ab12xyz
-```
+A successful create request returns the generated short URL as plain text.
 
-The `GET /{alias}` route responds with a redirect to the saved destination. If the alias does not exist, the API returns a `404` error.
-
-### User management
+### User links
 
 | Method | Endpoint         | Description                                | Authentication      |
 | ------ | ---------------- | ------------------------------------------ | ------------------- |
 | `POST` | `/api/user/urls` | List links owned by the authenticated user | Bearer access token |
 
-This endpoint has no request body. Its response contains Mongoose link records:
+The endpoint returns the user's saved URL records, including each link's aggregate `clicks` count.
 
-```json
-{
-  "message": "success",
-  "urls": [
-    {
-      "_id": "<link-id>",
-      "full_url": "https://example.com/a/long/path",
-      "short_url": "docs",
-      "clicks": 4,
-      "user": "<user-id>"
-    }
-  ]
-}
-```
+### Health
 
-### Analytics
+| Method | Endpoint  | Description                              | Authentication |
+| ------ | --------- | ---------------------------------------- | -------------- |
+| `GET`  | `/health` | Check backend, MongoDB, and Redis health | Public         |
 
-There is no dedicated analytics endpoint. The authenticated link-list endpoint returns each saved link's aggregate `clicks` value. The frontend derives total clicks and rankings from that list. Click timestamps, visitor identity, device, and geography are not stored.
-
-### Error responses
-
-The shared error handler returns an error object in this form (stack traces are included only in development):
-
-```json
-{
-  "success": false,
-  "status": "fail",
-  "message": "A valid http:// or https:// destination URL is required"
-}
-```
+The health endpoint returns HTTP `200` when MongoDB and Redis are healthy, and HTTP `503` when a dependency check fails.
 
 ## Database Design
 
-MongoDB stores two Mongoose models. The `user` reference on a short URL is optional, allowing links created without authentication.
+SnipURL uses three main MongoDB models:
 
-| Model      | Field       | Type                          | Constraints / purpose                                        |
-| ---------- | ----------- | ----------------------------- | ------------------------------------------------------------ |
-| `users`    | `username`  | String                        | Required and unique                                          |
-| `users`    | `email`     | String                        | Required and unique; normalized to lowercase on registration |
-| `users`    | `password`  | String                        | Required; stores the bcryptjs hash                           |
-| `users`    | `avatar`    | String                        | Defaults to a Gravatar identicon URL derived from the email  |
-| `shortUrl` | `full_url`  | String                        | Required original destination                                |
-| `shortUrl` | `short_url` | String                        | Required, unique, indexed alias                              |
-| `shortUrl` | `clicks`    | Number                        | Aggregate counter, defaults to `0`                           |
-| `shortUrl` | `user`      | ObjectId reference to `users` | Optional owner reference                                     |
+| Model            | Responsibility                                                                  |
+| ---------------- | ------------------------------------------------------------------------------- |
+| `User`           | Stores account details and password hash                                        |
+| `ShortUrl`       | Stores destination URL, short alias, owner reference, and aggregate click count |
+| `AnalyticsBatch` | Stores unique analytics batch records to make persistence retries idempotent    |
 
-Mongoose also supplies `_id` and `__v`. The schemas do not configure timestamps.
+![Authentication flow](backend/docs/images/authentication-flow.png)
 
-```mermaid
-erDiagram
-    USER ||--o{ SHORT_URL : owns
-    USER {
-        ObjectId _id
-        string username
-        string email
-        string password
-        string avatar
-    }
-    SHORT_URL {
-        ObjectId _id
-        string full_url
-        string short_url
-        number clicks
-        ObjectId user
-    }
-```
+![Database ER diagram](backend/docs/images/database-er-diagram.png)
 
-Because `SHORT_URL.user` is optional, a short URL may also exist without a related user.
+The `ShortUrl` owner reference is optional so anonymous users can create links. The analytics batch ledger records processed click batches and supports safe retry/recovery behavior.
 
 ## Application Workflows
 
-### Registration and login
+### Authentication and refresh-token rotation
 
-1. The frontend submits registration or login credentials to the auth API.
-2. The backend validates the request; registration hashes the password with bcryptjs (12 rounds), while login compares the supplied password with the stored hash.
-3. The backend returns a 15-minute access JWT and sets a seven-day refresh JWT in an HTTP-only cookie.
-4. The frontend keeps the access token in the Axios client's in-memory authorization header. Authenticated route checks call the refresh endpoint and then load the current user.
+1. The user registers or signs in.
+2. The backend validates credentials and hashes passwords with bcryptjs.
+3. The backend issues a short-lived access token and a refresh token.
+4. A hash of the refresh token is stored as a session record; the raw refresh token is sent in an HTTP-only cookie.
+5. On refresh, the backend validates the existing session and rotates the refresh token.
+6. On logout, the corresponding refresh session is revoked.
 
-### Creating a short URL
+### URL creation and redirection
 
-1. A user submits a destination URL, and optionally an alias.
-2. The backend accepts only `http:` and `https:` destinations.
-3. An authenticated request may use a validated, unique custom alias; otherwise, the backend generates a seven-character Nano ID.
-4. The link is stored in MongoDB, associated with the authenticated user when present, and its short URL is returned.
+1. The client sends a destination URL to `POST /api/create`.
+2. The backend validates the destination and optional custom alias.
+3. The backend saves the short URL in MongoDB.
+4. On redirect, the backend checks Redis first.
+5. On a cache miss, it loads the URL from MongoDB and populates Redis.
+6. The backend redirects the visitor to the original destination.
 
-### Visiting a short URL and tracking clicks
+### Click analytics persistence
 
-1. A visitor opens `/{alias}` on the backend host.
-2. The backend looks up the alias and atomically increments its `clicks` field.
-3. If found, the visitor is redirected to `full_url`; if not found, a not-found error is returned.
+1. Redirect requests increment Redis click counters.
+2. A scheduled job moves pending counters into a processing batch atomically.
+3. The worker persists the batch ledger and click increments in a MongoDB transaction.
+4. The worker removes the Redis processing data only after verifying the matching batch.
+5. If a failure occurs, the retained batch can be retried without double-counting committed clicks.
 
-### Viewing links and analytics
+## Security and Reliability
 
-1. The authenticated dashboard requests `/api/user/urls`.
-2. The API filters records by the authenticated user's ID.
-3. The dashboard and Analytics page calculate totals and rankings from each returned link's aggregate click count. My Links also provides local search, sorting, pagination, and CSV export; Analytics offers CSV and JSON exports.
+- Passwords are hashed using bcryptjs with 12 salt rounds.
+- Access tokens expire after 15 minutes; refresh tokens expire after seven days.
+- Refresh tokens are stored server-side as SHA-256 hashes.
+- Refresh tokens are rotated on successful refresh requests.
+- Logout revokes the associated refresh session.
+- Refresh tokens are sent in HTTP-only cookies; production cookies use secure settings and `SameSite=None` for cross-site frontend/backend deployment.
+- Protected routes validate bearer access tokens.
+- URL creation is protected by a Redis-backed rate limit of 10 requests per minute.
+- JSON request bodies are limited to 16 KB.
+- Pino logging redacts sensitive authentication fields and avoids logging query strings, cookies, and request bodies.
+- `/health` checks MongoDB and Redis readiness.
+- Graceful shutdown stops the analytics job, drains HTTP requests, and closes database/cache connections.
+- Analytics persistence uses MongoDB transactions, unique batch IDs, and conditional Redis cleanup to support safe retries.
 
-```mermaid
-flowchart TD
-    A[Submit registration or login] --> B[Backend validates credentials]
-    B --> C[Set refresh cookie and return access token]
-    C --> D[Open authenticated dashboard]
-    D --> E[Refresh access token and load current user]
-    E --> F[Create link or request saved links]
-    F --> G[Store link or return owner-scoped link records]
-    G --> H[Calculate aggregate metrics in frontend]
+## Testing
+
+The backend uses Vitest and Supertest.
+
+Run the full backend test suite:
+
+```powershell
+npm test --prefix backend
 ```
 
-## Security
+Run tests in watch mode:
 
-Implemented controls include:
+```powershell
+Set-Location backend
+npm run test:watch
+```
 
-- Passwords are hashed with `bcryptjs` using 12 salt rounds.
-- Access and refresh tokens are signed JWTs with distinct token types and expirations (15 minutes and seven days, respectively).
-- The refresh JWT is set as an HTTP-only cookie, with `Secure` enabled when `NODE_ENV=production`; CORS is configured for the `FRONTEND_URL` origin and credentials.
-- The refresh cookie uses `SameSite=Lax` when set.
-- Authenticated API middleware verifies bearer access tokens and resolves the user from MongoDB. Link listing is scoped to the authenticated user's ID.
-- Link destinations are limited to HTTP and HTTPS. Custom aliases are constrained by a character/length rule and protected by a unique database index.
-- Express JSON and URL-encoded request bodies are limited to 16 KB, and the `X-Powered-By` header is disabled.
+### Latest verified test results
 
-The repository does not configure API rate limiting. Logout clears the browser's refresh cookie; no server-side refresh-token revocation store is implemented.
+| Test suite             |         Tests |
+| ---------------------- | ------------: |
+| Analytics service      |            10 |
+| Authentication service |            11 |
+| Short URL routes       |             9 |
+| Authentication routes  |             8 |
+| Rate limiting          |             1 |
+| **Total**              | **39 passed** |
 
-### Backend
+Latest recorded run: **5 test files passed, 39 tests passed, 0 failed.**
 
-1. Deploy the `backend/` Node.js application and install its dependencies.
-2. Configure `MONGO_URI`, a strong private `JWT_SECRET`, `APP_URL` (the publicly reachable backend base URL), `FRONTEND_URL` (the exact frontend origin), `PORT` if required by the host, and `NODE_ENV=production`.
-3. Start with `npm start`. The process connects to MongoDB before opening its HTTP listener.
-4. Ensure the hosting platform routes requests for `/{alias}` to Express as well as `/api/*`.
+## Performance Benchmarks
 
-### Frontend
+SnipURL uses [k6](https://k6.io/) to benchmark redirect performance.
 
-1. Set `VITE_API_URL` to the deployed backend origin before running the production build.
-2. From `frontend/`, run `npm install` and `npm run build`.
-3. Publish the contents of `frontend/dist/` on a static host configured to serve the SPA routes.
-4. Update backend `FRONTEND_URL` to the deployed frontend origin. Because Vite embeds `VITE_API_URL` in the build, rebuild after changing it.
+### Recorded local benchmark results
 
-Use HTTPS in production so the refresh cookie's `Secure` option can be applied. No live deployment URL is currently documented.
+| Benchmark                                     |     Throughput | Average latency | p95 latency | Failed requests |
+| --------------------------------------------- | -------------: | --------------: | ----------: | --------------: |
+| Baseline                                      |   114.36 req/s |       869.54 ms |      1.14 s |              0% |
+| Random URL access (Day 6)                     |   116.31 req/s |       847.70 ms |      1.15 s |              0% |
+| Warm-cache access (Day 6)                     | 1,723.33 req/s |        57.77 ms |    89.16 ms |              0% |
+| Repeated random URL tests (average of 3 runs) | 2,191.63 req/s |        45.49 ms |    67.22 ms |              0% |
+
+### Benchmark methodology
+
+- Local tests used 100 virtual users over 30 seconds.
+- The seeded MongoDB dataset contains 50,000 URL records, inserted in batches of 1,000.
+- The warm-cache script repeatedly accesses a subset of 100 seeded URLs.
+- The Day 7 repeated benchmark used 50,000 randomly selected seeded URLs across three runs.
+- The production smoke benchmark used 5 virtual users for 30 seconds against one known short URL and recorded 15.64 req/s, 307.86 ms average latency, 403.67 ms p95 latency, and 0% failures.
+
+**Interpretation:** The warm-cache test is a cache-friendly workload and should not be compared directly with the baseline or random-access tests. The repeated random-access results are a separate set of runs. Results depend on cache state, database conditions, background activity, and environment; local results are not production capacity guarantees.
+
+For individual runs, Redis statistics, test details, and limitations, see [`backend/docs/PERFORMANCE.md`](backend/docs/PERFORMANCE.md).
+
+### Run a local load test
+
+Seed the test dataset:
+
+```powershell
+node backend/scripts/seedLoadTest.js
+```
+
+Run the local redirect test:
+
+```powershell
+k6 run backend/scripts/loadtest.js
+```
+
+Run the production smoke test:
+
+```powershell
+k6 run -e BASE_URL=https://snipurl-5nv0.onrender.com backend/scripts/loadtest-production.js
+```
+
+Only run load tests against systems you own or have permission to test.
+
+## Deployment
+
+The current deployment uses:
+
+| Component   | Deployment                                  |
+| ----------- | ------------------------------------------- |
+| Frontend    | [Vercel](https://snip-url-five.vercel.app)  |
+| Backend API | [Render](https://snipurl-5nv0.onrender.com) |
+| MongoDB     | MongoDB Atlas                               |
+| Redis       | Upstash Redis                               |
+
+Production configuration considerations:
+
+- Set the backend MongoDB and Redis connection strings in the hosting provider's environment settings.
+- Use the Redis TLS URL (`rediss://`) when required by the Redis provider.
+- Set `APP_URL` to the deployed backend origin.
+- Set `FRONTEND_URL` to the exact deployed frontend origin.
+- Set `VITE_API_URL` to the deployed backend origin before building the frontend.
+- Configure the frontend host to serve the SPA entry point for client-side routes.
+- Use HTTPS so secure refresh cookies can be set correctly.
+
+A production health check is available at:
+
+`https://snipurl-5nv0.onrender.com/health`
 
 ## Roadmap
 
-The following are potential improvements, not features currently provided by the API:
+Potential future improvements:
 
-- Record click timestamps and build time-series analytics.
-- Add device and geographic analytics with appropriate privacy controls.
+- Add click time-series and daily analytics.
+- Add unique visitor, device, and geographic analytics with appropriate privacy controls.
 - Add link expiration and password-protected links.
 - Generate QR codes and support custom domains.
-- Add API rate limiting and server-side refresh-token revocation.
+- Add link editing and deletion.
 - Add team workspaces and shared link management.
+- Expand load testing to mixed workloads, cold-cache behavior, and sustained traffic.
 
 ## Contributing
 
-Contributions are welcome:
+Contributions are welcome.
 
 1. Fork the repository.
 2. Create a focused feature branch.
-3. Make the change and update relevant documentation.
-4. Run the frontend checks: `npm run lint` and `npm run build` from `frontend/`. The backend currently has no configured test suite.
-5. Submit a pull request describing the change and how it was verified.
+3. Make your changes and update relevant documentation.
+4. Run backend tests with `npm test --prefix backend`.
+5. Run frontend checks with `npm run lint` and `npm run build` from `frontend/`.
+6. Submit a pull request describing the change and how it was verified.
 
 ## License
 
-There is no repository-level `LICENSE` file, so the project's reuse and redistribution terms have not been specified in a license document. Although `backend/package.json` contains `ISC` package metadata, confirm the intended repository license with the owner before relying on it.
+No repository-level `LICENSE` file is currently documented. Add a license file before specifying reuse and redistribution terms.
 
 ## Author
 
-**Tufail Md** · [GitHub Profile](https://github.com/TufailMd)
+**Tufail Md** · [GitHub](https://github.com/TufailMd) · [Portfolio](https://md-tufail-portfolio.vercel.app/)
