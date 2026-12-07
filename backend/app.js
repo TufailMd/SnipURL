@@ -1,3 +1,5 @@
+import mongoose from "mongoose";
+import redis from "./src/config/redis.js";
 import express from "express";
 import dotenv from "dotenv";
 import cookieParser from "cookie-parser";
@@ -23,8 +25,16 @@ app.use(
     logger,
 
     customLogLevel: (req, res, error) => {
+      const path = req.url.split("?")[0];
+
+      // Health-check failures are expected during dependency outages.
+      if (path === "/health") {
+        return res.statusCode >= 500 ? "warn" : "info";
+      }
+
       if (error || res.statusCode >= 500) return "error";
       if (res.statusCode >= 400) return "warn";
+
       return "info";
     },
 
@@ -58,6 +68,44 @@ app.use(
 app.use(cookieParser());
 app.use(express.json({ limit: "16kb" }));
 app.use(express.urlencoded({ extended: true, limit: "16kb" }));
+
+// Health check
+app.get("/health", async (req, res) => {
+  const mongoHealthy = mongoose.connection.readyState === 1;
+  let redisHealthy = false;
+  let timeoutId;
+
+  try {
+    if (redis.status === "ready") {
+      const result = await Promise.race([
+        redis.ping(),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(() => {
+            reject(new Error("Redis health check timed out"));
+          }, 2000);
+        }),
+      ]);
+
+      redisHealthy = result === "PONG";
+    }
+  } catch (error) {
+    logger.warn({ err: error }, "Redis health check failed");
+  } finally {
+    clearTimeout(timeoutId);
+  }
+
+  const isHealthy = mongoHealthy && redisHealthy;
+
+  return res.status(isHealthy ? 200 : 503).json({
+    status: isHealthy ? "healthy" : "unhealthy",
+    timestamp: new Date().toISOString(),
+    services: {
+      backend: "up",
+      mongodb: mongoHealthy ? "up" : "down",
+      redis: redisHealthy ? "up" : "down",
+    },
+  });
+});
 
 // Routes
 app.use("/api/user/", userRouter);
