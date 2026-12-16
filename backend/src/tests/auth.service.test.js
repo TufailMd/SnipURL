@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import crypto from "crypto";
+import crypto from "node:crypto";
 
 const mocks = vi.hoisted(() => ({
   hash: vi.fn(),

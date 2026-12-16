@@ -39,7 +39,7 @@ export const checkGuest = async ({ context }) => {
     await restoreAuthenticatedUser({ context });
 
     return redirect({ to: "/dashboard" });
-  } catch (error) {
+  } catch {
     context.store.dispatch(logout());
 
     return true;

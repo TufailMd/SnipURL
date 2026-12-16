@@ -8,14 +8,15 @@ import DashboardLayout from "../components/dashboard/DashboardLayout";
 import { getAllUserUrls } from "../api/user.api";
 
 import {
-  downloadLinksCsv,
   LinksHeader,
   LinksList,
   LinksMetrics,
   LinksPagination,
   LinksToolbar,
-  useLinkControls,
 } from "../components/dashboard/LinksWorkspace";
+
+import { downloadLinksCsv } from "../utils/downloadLinksCsv";
+import { useLinkControls } from "../hooks/useLinkControls";
 
 export default function MyLinksPage() {
   const navigate = useNavigate();

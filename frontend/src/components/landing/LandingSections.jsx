@@ -1,4 +1,4 @@
-import { Activity, ArrowRight, BarChart3, CheckCircle2, Clipboard, Clock3, Globe2, Layers3, MousePointer2, Palette, QrCode, Route, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { Activity, ArrowRight, BarChart3, CheckCircle2, Clipboard, Globe2, Layers3, Palette, QrCode, Route, ShieldCheck, Sparkles, Zap } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import UrlShortener from "./UrlShortener";
 

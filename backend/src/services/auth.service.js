@@ -1,5 +1,5 @@
 import bcryptjs from "bcryptjs";
-import crypto from "crypto";
+import crypto from "node:crypto";
 import sessionModel from "../models/session.model.js";
 import {
   findUserByUsernameOrEmail,

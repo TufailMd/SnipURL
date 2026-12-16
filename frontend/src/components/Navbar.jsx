@@ -4,7 +4,6 @@ import {
     LayoutDashboard,
     Link as LinkIcon,
     ChartNoAxesCombined,
-    Settings,
     Search,
     Bell,
     Plus,

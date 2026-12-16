@@ -1,4 +1,4 @@
-import { ArrowLeft, CheckCircle2, Globe2, Link2, ShieldCheck, Zap } from "lucide-react";
+import { ArrowLeft, Globe2, Link2, ShieldCheck, Zap } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 
 export default function AuthBrandPanel() {
