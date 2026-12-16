@@ -13,6 +13,9 @@ permissions:
   contents: read
 
 jobs:
+  # ==========================================
+  # BACKEND CI
+  # ==========================================
   backend-tests:
     name: Backend Tests and Security Audit
     runs-on: ubuntu-latest
@@ -58,6 +61,9 @@ jobs:
           REDIS_URL: redis://127.0.0.1:6379
         run: npm test
 
+  # ==========================================
+  # FRONTEND CI
+  # ==========================================
   frontend-checks:
     name: Frontend Lint, Build and Security Audit
     runs-on: ubuntu-latest
@@ -88,3 +94,57 @@ jobs:
 
       - name: Build frontend
         run: npm run build
+
+  # ==========================================
+  # PRODUCTION CD
+  # ==========================================
+  deploy-production:
+    name: Deploy to EC2 Production
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    needs:
+      - backend-tests
+      - frontend-checks
+
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Deploy through SSH
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+
+        run: |
+          set -Eeuo pipefail
+
+          # Validate required secrets
+          : "${EC2_HOST:?EC2_HOST secret is missing}"
+          : "${EC2_USER:?EC2_USER secret is missing}"
+          : "${EC2_SSH_KEY:?EC2_SSH_KEY secret is missing}"
+          : "${EC2_KNOWN_HOSTS:?EC2_KNOWN_HOSTS secret is missing}"
+
+          # Configure SSH
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+          # Always remove the private key, even on failure
+          trap 'rm -f ~/.ssh/deploy_key' EXIT
+
+          # Deploy to EC2
+          ssh \
+            -i ~/.ssh/deploy_key \
+            -o IdentitiesOnly=yes \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            -o StrictHostKeyChecking=yes \
+            "$EC2_USER@$EC2_HOST" \
+            "bash /home/ubuntu/snipurl-production/deploy.sh"
