@@ -93,12 +93,12 @@ function SignInForm({ setMode }) {
           />
           Remember me
         </label>
-        <button
+        {/* <button
           type="button"
           onClick={() => setMode("forgot")}
           className="font-semibold text-[#ae2900] hover:underline">
           Forgot password?
-        </button>
+        </button> */}
       </div>
 
       {error && <Notice>

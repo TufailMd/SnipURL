@@ -26,7 +26,7 @@ const items = [
   ["Overview", LayoutDashboard, "/dashboard"],
   ["My Links", LinkIcon, "/dashboard/links"],
   ["Analytics", ChartNoAxesCombined, "/dashboard/analytics"],
-  ["Settings", Settings, "/dashboard/settings"],
+  // ["Settings", Settings, "/dashboard/settings"],
 ];
 
 // Generate user initials
