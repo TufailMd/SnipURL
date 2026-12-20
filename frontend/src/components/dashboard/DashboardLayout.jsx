@@ -9,7 +9,6 @@ import {
   Menu,
   Plus,
   Search,
-  Settings,
   UserRound,
   X,
 } from "lucide-react";
